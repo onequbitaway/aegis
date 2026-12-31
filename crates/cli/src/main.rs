@@ -25,6 +25,7 @@ mod output;
 #[cfg(feature = "api")]
 mod reverts;
 mod share;
+mod surface;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -208,6 +209,88 @@ enum Command {
         api: ApiOptions,
         #[command(subcommand)]
         command: RevertsCommand,
+    },
+    /// Verify signed Scope Manifests for authorized active security jobs.
+    Scope {
+        #[command(subcommand)]
+        command: ScopeCommand,
+    },
+    /// Import SARIF 2.1.0 scanner outputs into the surface graph.
+    Sarif {
+        #[command(subcommand)]
+        command: SarifCommand,
+    },
+    /// Analyze purple-team detection coverage by diffing emulation paths against alerts.
+    Purple {
+        #[command(subcommand)]
+        command: PurpleCommand,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum AssetKindOption {
+    Host,
+    Domain,
+    IpAddress,
+    Resource,
+}
+
+impl From<AssetKindOption> for aegis_contracts::common::EntityKind {
+    fn from(kind: AssetKindOption) -> Self {
+        match kind {
+            AssetKindOption::Host => Self::Host,
+            AssetKindOption::Domain => Self::Domain,
+            AssetKindOption::IpAddress => Self::IpAddress,
+            AssetKindOption::Resource => Self::Resource,
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+enum ScopeCommand {
+    /// Verify a Scope Manifest JSON file against a SHA-256 digest or HMAC secret env var.
+    Verify {
+        /// Path to the Scope Manifest JSON file.
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Expected hex-encoded canonical SHA-256 digest.
+        #[arg(long)]
+        digest: Option<String>,
+        /// Name of the environment variable holding the HMAC-SHA256 signing secret.
+        #[arg(long)]
+        secret_env: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum SarifCommand {
+    /// Parse a SARIF 2.1.0 JSON file and ingest findings into the graph.
+    Import {
+        /// Path to the SARIF 2.1.0 JSON file.
+        #[arg(long)]
+        file: PathBuf,
+        /// Target asset identifier, for example a repository or host name.
+        #[arg(long)]
+        asset: String,
+        /// Target asset entity kind.
+        #[arg(long, value_enum, default_value = "resource")]
+        asset_kind: AssetKindOption,
+        /// Deployment tier tag, for example `staging`, `range`, or `prod`.
+        #[arg(long, default_value = "staging")]
+        tier: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum PurpleCommand {
+    /// Diff an emulation run's explored paths against defensive alerts and decoy hits.
+    Diff {
+        /// Path to the serialized graph snapshot JSON file (`nodes` and `edges`).
+        #[arg(long)]
+        graph: PathBuf,
+        /// Graph node identifier of the emulation run.
+        #[arg(long)]
+        run: String,
     },
 }
 
@@ -396,6 +479,24 @@ async fn dispatch(cli: Cli) -> anyhow::Result<()> {
                 }
             }
         }
+        Command::Scope { command } => match command {
+            ScopeCommand::Verify {
+                manifest,
+                digest,
+                secret_env,
+            } => surface::scope_verify(&manifest, digest.as_deref(), secret_env.as_deref(), format),
+        },
+        Command::Sarif { command } => match command {
+            SarifCommand::Import {
+                file,
+                asset,
+                asset_kind,
+                tier,
+            } => surface::sarif_import(&file, &asset, asset_kind.into(), &tier, format).await,
+        },
+        Command::Purple { command } => match command {
+            PurpleCommand::Diff { graph, run } => surface::purple_diff(&graph, &run, format).await,
+        },
     }
 }
 
