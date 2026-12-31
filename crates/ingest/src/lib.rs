@@ -13,6 +13,7 @@
 //! | [`CheckpointStore`] | Keeps the cursor of each connector between restarts. |
 //! | [`FileSource`] | Replays normalized events from a JSON Lines file. |
 //! | [`EntraSource`] | Reads Microsoft Entra ID sign-in and audit logs through Microsoft Graph. |
+//! | [`ShodanSource`] | Reads Shodan host/service exposure telemetry for authorized scope. |
 //! | [`SourceConfig`] | The serde configuration of one connector. |
 //!
 //! # Delivery guarantee
@@ -55,6 +56,7 @@ pub mod entra;
 mod file;
 mod registry;
 mod runner;
+pub mod shodan;
 
 use aegis_contracts::Error;
 
@@ -64,6 +66,7 @@ pub use entra::{EntraConfig, EntraSource};
 pub use file::{FileSource, FileSourceConfig, ReplayPace};
 pub use registry::{SourceCheck, SourceRegistry};
 pub use runner::{IngestRunner, IngestStats, RetryPolicy, RunOutcome};
+pub use shodan::{ShodanConfig, ShodanSource, ShodanTransport, TransportResponse};
 
 /// The largest number of characters in a connector name.
 const MAX_NAME_LENGTH: usize = 64;

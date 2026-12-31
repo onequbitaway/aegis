@@ -1,12 +1,16 @@
 # Repository guidelines
 
-AEGIS is a defensive agentic security framework in Rust. Read `README.md` for the design and
-`CONTRIBUTING.md` for the full rules.
+AEGIS is a unified authorized active and defensive security control plane in Rust. Read
+`README.md` for the design and `CONTRIBUTING.md` for the full rules.
 
 ## Rules
 
-- Defensive only. Do not write offensive, exploitation, or counter-attack code. This rule
-  includes payloads, stubs, and examples. If a task needs such code, stop and tell the user.
+- Authorized-scope governance only. Every active security job must be governed fail-closed
+  by a signed `ScopeManifest` (`crates/policy/src/scope.rs`) and Rego policy
+  (`policies/examples/active_scope.rego`) that enforce authorized targets, valid time
+  windows, rate budgets, and human approval for `prod` environments. Do not write
+  unauthorized offensive, exploitation, or counter-attack code, exploit payloads, or
+  malicious stubs. If a task needs such code, stop and tell the user.
 - Write all runtime code in Rust. Library code must not panic. Do not write `unsafe` code.
 - Put each new crate in `crates/`. Add `[lints] workspace = true` to its `Cargo.toml`.
 - `crates/contracts` is frozen. Do not change it as a part of other work. Ask the user
