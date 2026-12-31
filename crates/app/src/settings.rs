@@ -1502,7 +1502,9 @@ mod tests {
             SourceConfig::File(file) => {
                 assert_eq!(file.path, PathBuf::from("/etc/aegis/events.jsonl"));
             }
-            SourceConfig::Entra(_) => panic!("the source must be a file source"),
+            SourceConfig::Entra(_) | SourceConfig::Shodan(_) => {
+                panic!("the source must be a file source")
+            }
         }
     }
 
