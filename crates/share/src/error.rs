@@ -48,6 +48,15 @@ pub enum ShareError {
         /// The cause, as the encoder gives it.
         reason: String,
     },
+    /// A SARIF document could not be parsed or is not valid.
+    #[error("invalid SARIF document: {reason}")]
+    Sarif {
+        /// Why the SARIF document is not valid.
+        reason: String,
+    },
+    /// A Defensive Graph operation failed.
+    #[error("graph operation failed: {0}")]
+    Graph(#[from] aegis_contracts::Error),
 }
 
 impl ShareError {
@@ -71,18 +80,25 @@ impl ShareError {
             reason: reason.into(),
         }
     }
+
+    pub(crate) fn sarif(reason: impl Into<String>) -> Self {
+        Self::Sarif {
+            reason: reason.into(),
+        }
+    }
 }
 
 impl From<ShareError> for aegis_contracts::Error {
     fn from(error: ShareError) -> Self {
         let message = error.to_string();
         match error {
-            ShareError::NotReportable(_) => Self::InvalidInput(message),
+            ShareError::NotReportable(_) | ShareError::Sarif { .. } => Self::InvalidInput(message),
             ShareError::InvalidOption { .. } => Self::Config(message),
             ShareError::AuditIntegrity { .. }
             | ShareError::ClaimWithoutEvidence { .. }
             | ShareError::Manifest { .. } => Self::Integrity(message),
             ShareError::Encode { .. } => Self::Serialization(message),
+            ShareError::Graph(inner) => inner,
         }
     }
 }
@@ -138,6 +154,16 @@ mod tests {
         assert!(
             matches!(&encode, Error::Serialization(message) if message == "cannot encode report: bad number"),
             "{encode}"
+        );
+        let sarif: Error = ShareError::sarif("unsupported version").into();
+        assert!(
+            matches!(&sarif, Error::InvalidInput(message) if message == "invalid SARIF document: unsupported version"),
+            "{sarif}"
+        );
+        let graph: Error = ShareError::Graph(Error::NotFound("node".to_owned())).into();
+        assert!(
+            matches!(&graph, Error::NotFound(message) if message == "node"),
+            "{graph}"
         );
     }
 }

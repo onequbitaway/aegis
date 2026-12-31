@@ -127,22 +127,30 @@
 //! | [`minimize`] | The allow list and the masking rules. |
 //! | [`address`] | The rules for which addresses a document can name. |
 //! | [`attack`] | ATT&CK techniques in the documents. |
+//! | [`sarif`] | Surface graph relation conventions and SARIF 2.1.0 ingestion. |
+//! | [`bundle`] | ARTEX-style proof-carrying evidence bundles and `MANIFEST.sha256` verification. |
 //! | [`error`] | The error type. |
 
 pub mod address;
 pub mod attack;
+pub mod bundle;
 pub mod csv;
 pub mod error;
 pub mod evidence;
 pub mod indicator;
 pub mod minimize;
 pub mod report;
+pub mod sarif;
 mod secrets;
 pub mod stix;
 mod text;
 
 pub use address::{AddressClass, AddressPolicy, canonical_address};
 pub use attack::Technique;
+pub use bundle::{
+    MANIFEST_FILE_NAME, ManifestEntry as BundleManifestEntry, ProofArtifact, ProofBundle,
+    verify_bundle,
+};
 pub use csv::CSV_HEADER;
 pub use error::ShareError;
 pub use evidence::{
@@ -158,6 +166,10 @@ pub use report::{
     AbuseReport, AbuseReportOptions, AbuseReportPackage, AddressActivity, BuildNote, Claim,
     ClaimKind, HostingNetwork, NOTICE, NetworkMap, ObservedPort, ObservedValue, REPORT_FORMAT,
     ReportFile, ReportSubject, Reporter,
+};
+pub use sarif::{
+    SARIF_VERSION, SarifFinding, SarifImportSummary, SarifLog, ingest_sarif_into_graph,
+    surface_relation,
 };
 pub use stix::{DEFAULT_NAMESPACE, DEFAULT_VALID_DAYS, StixOptions, Tlp, stix_pattern};
 
