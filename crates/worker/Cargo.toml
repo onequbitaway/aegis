@@ -1,0 +1,25 @@
+[package]
+name = "aegis-worker"
+description = "Active worker bridge and purple-team graph diff analyzer for AEGIS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+aegis-contracts.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+aegis-testkit.workspace = true
+futures.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

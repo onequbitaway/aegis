@@ -28,6 +28,7 @@ aegis-respond = { path = "crates/respond" }
 aegis-share = { path = "crates/share" }
 aegis-storage = { path = "crates/storage" }
 aegis-testkit = { path = "crates/testkit" }
+aegis-worker = { path = "crates/worker" }
 
 anyhow = "1.0.104"
 async-trait = "0.1.92"

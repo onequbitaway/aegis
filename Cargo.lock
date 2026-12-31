@@ -418,6 +418,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "aegis-worker"
+version = "0.1.0"
+dependencies = [
+ "aegis-contracts",
+ "aegis-testkit",
+ "async-trait",
+ "chrono",
+ "futures",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
