@@ -10,6 +10,7 @@
 //! | [`ApprovalService`] | Lists approval requests and records the decisions of persons. |
 //! | [`FileAuditLog`] | Implements [`AuditLog`](aegis_contracts::AuditLog). Keeps the hash chain in one JSON Lines file. |
 //! | [`explain`](mod@explain) | Returns the audit records that explain one action or one incident. |
+//! | [`ScopeManifest`] | Signed authorization manifest that bounds active security operations. |
 //!
 //! # Fail closed
 //!
@@ -61,6 +62,7 @@ pub mod explain;
 pub mod file_log;
 pub mod rbac;
 pub mod rego;
+pub mod scope;
 
 pub use approval::{ApprovalRules, ApprovalService};
 pub use explain::{Explanation, Subject, explain_action, explain_incident};
@@ -70,3 +72,4 @@ pub use rego::{
     DEFAULT_DECISION_RULE, DEFAULT_EVALUATION_TIME_LIMIT, DataFormat, EngineOptions,
     FAIL_CLOSED_POLICY, PolicyConfig, PolicySources, PolicyVersion, RegoPolicyEngine,
 };
+pub use scope::{EnvironmentTier, RateBudget, ScopeManifest, ScopeTarget};
