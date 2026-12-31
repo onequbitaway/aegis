@@ -1,0 +1,207 @@
+# Isolated, egress-restricted sidecar workers for AEGIS.
+#
+# Each worker consumes scoped jobs from NATS JetStream (`aegis.jobs.*`), runs defensive
+# posture or exposure verification strictly within the operator's authorized scope manifest,
+# and publishes normalized AEGIS events back to NATS JetStream (`aegis.events.*`).
+#
+# Usage alongside the primary AEGIS Compose stack (`deploy/compose/compose.yaml`):
+#
+#   docker compose \
+#     -f deploy/compose/compose.yaml \
+#     -f deploy/workers/docker-compose.workers.yml \
+#     --env-file deploy/compose/.env \
+#     up --detach
+#
+# Refer to deploy/workers/README.md for scope manifest variables and egress policy setup.
+
+x-worker-logging: &worker-logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "5"
+
+x-worker-security: &worker-security
+  user: "65532:65532"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=64m
+  pids_limit: 128
+  restart: unless-stopped
+  logging: *worker-logging
+
+x-worker-common-env: &worker-common-env
+  AEGIS_NATS_URL: ${AEGIS_NATS_URL:-nats://nats:4222}
+  AEGIS_NATS_TOKEN: ${AEGIS_NATS_TOKEN:?Set AEGIS_NATS_TOKEN in the environment file.}
+  AEGIS_NATS_STREAM: ${AEGIS_NATS_STREAM:-AEGIS}
+  AEGIS_SCOPE_MANIFEST_PATH: /etc/aegis/scope-manifest.json
+  AEGIS_SCOPE_ENFORCEMENT_MODE: ${AEGIS_SCOPE_ENFORCEMENT_MODE:-strict}
+  AEGIS_ENVIRONMENT_TIER: ${AEGIS_ENVIRONMENT_TIER:-staging}
+  AEGIS_AUTHORIZED_DOMAINS: ${AEGIS_AUTHORIZED_DOMAINS:?Set AEGIS_AUTHORIZED_DOMAINS to a comma-separated list of owned domains.}
+  AEGIS_AUTHORIZED_CIDRS: ${AEGIS_AUTHORIZED_CIDRS:?Set AEGIS_AUTHORIZED_CIDRS to a comma-separated list of owned CIDR blocks.}
+  AEGIS_AUTHORIZED_IDENTITIES: ${AEGIS_AUTHORIZED_IDENTITIES:-}
+  AEGIS_JOB_TIMEOUT_SECONDS: ${AEGIS_JOB_TIMEOUT_SECONDS:-300}
+  AEGIS_MAX_CONCURRENT_JOBS: ${AEGIS_MAX_CONCURRENT_JOBS:-2}
+  HTTP_PROXY: http://worker-egress-proxy:3128
+  HTTPS_PROXY: http://worker-egress-proxy:3128
+  NO_PROXY: nats,localhost,127.0.0.1
+
+services:
+  # Allowlist-enforcing egress proxy. All sidecar workers sit on internal-only networks
+  # (`backplane` and `worker-egress`) with no direct route to the internet; outbound traffic
+  # must traverse this proxy and match the operator's egress allowlist.
+  worker-egress-proxy:
+    image: ${AEGIS_EGRESS_PROXY_IMAGE:-ghcr.io/onequbitaway/aegis-egress-proxy:0.1.0}
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+    environment:
+      AEGIS_EGRESS_ALLOWLIST_PATH: /etc/aegis/egress-allowlist.txt
+      AEGIS_EGRESS_DENY_PRIVATE_RANGES: ${AEGIS_EGRESS_DENY_PRIVATE_RANGES:-true}
+      AEGIS_EGRESS_LISTEN_ADDR: 0.0.0.0:3128
+    volumes:
+      - ${AEGIS_EGRESS_ALLOWLIST_HOST_PATH:-./egress-allowlist.txt}:/etc/aegis/egress-allowlist.txt:ro
+    networks:
+      - worker-egress
+      - worker-uplink
+    healthcheck:
+      test: ["CMD", "/egress-proxy", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *worker-logging
+
+  # Maigret: authorized username and brand-handle exposure monitoring across public profiles.
+  worker-maigret:
+    <<: *worker-security
+    image: ${AEGIS_WORKER_MAIGRET_IMAGE:-ghcr.io/onequbitaway/aegis-worker-maigret:0.1.0}
+    mem_limit: 512m
+    cpus: 1.0
+    depends_on:
+      worker-egress-proxy:
+        condition: service_healthy
+    environment:
+      <<: *worker-common-env
+      AEGIS_WORKER_NAME: maigret
+      AEGIS_JOB_SUBJECT: aegis.jobs.maigret
+      AEGIS_JOB_DURABLE_NAME: aegis-worker-maigret
+      AEGIS_EVENT_SUBJECT: aegis.events.maigret
+      AEGIS_MAIGRET_MAX_SITES: ${AEGIS_MAIGRET_MAX_SITES:-200}
+    volumes:
+      - ${AEGIS_SCOPE_MANIFEST_HOST_PATH:-./scope-manifest.json}:/etc/aegis/scope-manifest.json:ro
+    networks:
+      - backplane
+      - worker-egress
+
+  # Holehe: authorized organizational email registration and shadow-SaaS exposure checks.
+  worker-holehe:
+    <<: *worker-security
+    image: ${AEGIS_WORKER_HOLEHE_IMAGE:-ghcr.io/onequbitaway/aegis-worker-holehe:0.1.0}
+    mem_limit: 384m
+    cpus: 0.75
+    depends_on:
+      worker-egress-proxy:
+        condition: service_healthy
+    environment:
+      <<: *worker-common-env
+      AEGIS_WORKER_NAME: holehe
+      AEGIS_JOB_SUBJECT: aegis.jobs.holehe
+      AEGIS_JOB_DURABLE_NAME: aegis-worker-holehe
+      AEGIS_EVENT_SUBJECT: aegis.events.holehe
+      AEGIS_HOLEHE_ONLY_USED: ${AEGIS_HOLEHE_ONLY_USED:-true}
+    volumes:
+      - ${AEGIS_SCOPE_MANIFEST_HOST_PATH:-./scope-manifest.json}:/etc/aegis/scope-manifest.json:ro
+    networks:
+      - backplane
+      - worker-egress
+
+  # Shannon: autonomous defensive posture verification against authorized staging targets.
+  worker-shannon:
+    <<: *worker-security
+    image: ${AEGIS_WORKER_SHANNON_IMAGE:-ghcr.io/onequbitaway/aegis-worker-shannon:0.1.0}
+    mem_limit: 1024m
+    cpus: 1.5
+    depends_on:
+      worker-egress-proxy:
+        condition: service_healthy
+    environment:
+      <<: *worker-common-env
+      AEGIS_WORKER_NAME: shannon
+      AEGIS_JOB_SUBJECT: aegis.jobs.shannon
+      AEGIS_JOB_DURABLE_NAME: aegis-worker-shannon
+      AEGIS_EVENT_SUBJECT: aegis.events.shannon
+      AEGIS_SHANNON_SAFE_MODE: "true"
+      AEGIS_SHANNON_MAX_DEPTH: ${AEGIS_SHANNON_MAX_DEPTH:-3}
+    volumes:
+      - ${AEGIS_SCOPE_MANIFEST_HOST_PATH:-./scope-manifest.json}:/etc/aegis/scope-manifest.json:ro
+    networks:
+      - backplane
+      - worker-egress
+
+  # ARTEX: defensive detection-validation replay and canary posture verification.
+  worker-artex:
+    <<: *worker-security
+    image: ${AEGIS_WORKER_ARTEX_IMAGE:-ghcr.io/onequbitaway/aegis-worker-artex:0.1.0}
+    mem_limit: 768m
+    cpus: 1.0
+    depends_on:
+      worker-egress-proxy:
+        condition: service_healthy
+    environment:
+      <<: *worker-common-env
+      AEGIS_WORKER_NAME: artex
+      AEGIS_JOB_SUBJECT: aegis.jobs.artex
+      AEGIS_JOB_DURABLE_NAME: aegis-worker-artex
+      AEGIS_EVENT_SUBJECT: aegis.events.artex
+      AEGIS_ARTEX_MODE: ${AEGIS_ARTEX_MODE:-validation_only}
+    volumes:
+      - ${AEGIS_SCOPE_MANIFEST_HOST_PATH:-./scope-manifest.json}:/etc/aegis/scope-manifest.json:ro
+    networks:
+      - backplane
+      - worker-egress
+
+  # HexStrike-AI: scoped exposure verification and posture assessment sidecar.
+  worker-hexstrike-ai:
+    <<: *worker-security
+    image: ${AEGIS_WORKER_HEXSTRIKE_IMAGE:-ghcr.io/onequbitaway/aegis-worker-hexstrike-ai:0.1.0}
+    mem_limit: 1024m
+    cpus: 1.5
+    depends_on:
+      worker-egress-proxy:
+        condition: service_healthy
+    environment:
+      <<: *worker-common-env
+      AEGIS_WORKER_NAME: hexstrike_ai
+      AEGIS_JOB_SUBJECT: aegis.jobs.hexstrike_ai
+      AEGIS_JOB_DURABLE_NAME: aegis-worker-hexstrike-ai
+      AEGIS_EVENT_SUBJECT: aegis.events.hexstrike_ai
+      AEGIS_HEXSTRIKE_APPROVAL_REQUIRED: "true"
+      AEGIS_HEXSTRIKE_READ_ONLY_PROBES: ${AEGIS_HEXSTRIKE_READ_ONLY_PROBES:-true}
+    volumes:
+      - ${AEGIS_SCOPE_MANIFEST_HOST_PATH:-./scope-manifest.json}:/etc/aegis/scope-manifest.json:ro
+    networks:
+      - backplane
+      - worker-egress
+
+networks:
+  # Shared internal NATS JetStream network from deploy/compose/compose.yaml.
+  backplane:
+    internal: true
+  # Internal-only network between sidecar workers and the egress proxy.
+  worker-egress:
+    internal: true
+  # External uplink network used exclusively by `worker-egress-proxy`.
+  worker-uplink:

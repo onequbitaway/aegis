@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use crate::entra::{EntraConfig, EntraSource};
 use crate::file::{FileSource, FileSourceConfig};
+use crate::shodan::{ShodanConfig, ShodanSource};
 
 /// The configuration of one source connector. The `type` field selects the connector.
 ///
@@ -24,6 +25,8 @@ pub enum SourceConfig {
     File(FileSourceConfig),
     /// An [`EntraSource`].
     Entra(Box<EntraConfig>),
+    /// A [`ShodanSource`].
+    Shodan(Box<ShodanConfig>),
 }
 
 impl SourceConfig {
@@ -33,6 +36,7 @@ impl SourceConfig {
         match self {
             Self::File(config) => &config.name,
             Self::Entra(config) => &config.name,
+            Self::Shodan(config) => &config.name,
         }
     }
 
@@ -46,6 +50,7 @@ impl SourceConfig {
         Ok(match self {
             Self::File(config) => Arc::new(FileSource::new(config.clone())?),
             Self::Entra(config) => Arc::new(EntraSource::new(config.as_ref().clone())?),
+            Self::Shodan(config) => Arc::new(ShodanSource::new(config.as_ref().clone())?),
         })
     }
 }
