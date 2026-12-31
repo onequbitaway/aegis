@@ -3,12 +3,14 @@
 [![CI](https://github.com/onequbitaway/aegis/actions/workflows/ci.yml/badge.svg)](https://github.com/onequbitaway/aegis/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-AEGIS is an open-source framework for autonomous cyber defense, written in Rust. An
-operator sets a defensive goal. AEGIS then reads the telemetry of the environment, finds
-attacks, and proposes containment actions under the policy of the operator.
+AEGIS is an open-source control plane for authorized active and defensive cyber security,
+written in Rust. An operator sets a security goal and signs a Scope Manifest. AEGIS then
+reads telemetry, runs authorized active checks under fail-closed policy, finds attacks, and
+proposes containment actions under the policy of the operator.
 
-AEGIS is defensive only. Use it only in an environment that you own or have
-authorization to defend.
+Every active operation requires a signed Scope Manifest with explicit targets, time bounds,
+and rate budgets. Use AEGIS only in an environment that you own or have written
+authorization to assess and defend.
 
 > [!IMPORTANT]
 > AEGIS has no release. You build it from the source code. With the default settings,
@@ -149,7 +151,7 @@ has automated tests. No external security audit was done.
 | Response | One dispatcher: Rego policy, approval queue, connector, audit. YAML playbooks with a dry-run mode. The revert of an action, and the timed revert. |
 | Action connectors | Microsoft Graph identity actions. Signed webhooks. WebAssembly action plugins. A honeytoken registry. Two friction actions. |
 | Sharing | Abuse reports with an evidence manifest. Indicators as STIX 2.1, as CSV, and as an indicator file for a rule pack. |
-| Policy and audit | Rego policy in the process, role-based access control, approval rules, and a hash-chained audit log in a file or in PostgreSQL. |
+| Policy and audit | Rego policy in the process, signed Scope Manifests for active-scope governance, role-based access control, approval rules, and a hash-chained audit log in a file or in PostgreSQL. |
 | Storage | In memory, or PostgreSQL with Apache AGE and pgvector. |
 | Bus | In the process, or NATS JetStream. |
 | Operator interface | A REST API, a web console, and Slack and Teams commands. |
@@ -253,8 +255,10 @@ The design rules:
 - **One dispatch path.** No agent and no playbook calls a connector directly.
 - **The operator owns the policy.** AEGIS has no rules of its own about targets or
   actions.
-- **Fail closed.** With no valid policy decision, AEGIS denies the action. An action
-  that the audit log cannot record does not run.
+- **Fail closed.** With no valid policy decision, AEGIS denies the action. Active jobs
+  require a valid signed Scope Manifest (`ScopeManifest`) and fail closed on missing,
+  tampered, expired, out-of-scope, or over-budget requests. An action that the audit log
+  cannot record does not run.
 - **Safe defaults.** Each action is a dry run until the operator permits changes.
 - **The model is not trusted.** The code validates each model answer. A model can only
   select optional actions from a list that the code makes.
@@ -339,18 +343,25 @@ For deployment in containers, refer to [`deploy/README.md`](deploy/README.md).
 
 ## Scope and non-goals
 
-- This project ships defensive modules only.
-- This project does not write or distribute offensive, exploitation, or counter-attack
-  modules. This rule includes payloads, stubs, and examples.
-- AEGIS only reads the telemetry of the operator. It does not scan or probe a system.
+- AEGIS governs both defensive containment and authorized active security operations
+  through one fail-closed policy and audit path.
+- Every active security job (`shodan_scan`, `osint_audit`, `shannon_verify`,
+  `artex_emulate`, `mcp_tool`) requires a canonically signed `ScopeManifest` specifying the
+  environment tier (`prod`, `staging`, or `range`), authorized targets (CIDRs, domains,
+  repositories, identities), rate budgets, and time-window bounds. Requests outside scope,
+  outside the time window, or over budget are denied; `prod` jobs require human approval.
+- This project does not write or distribute unauthorized offensive, exploitation, or
+  counter-attack modules. This rule includes exploit payloads, malicious stubs, and
+  examples.
 - A decoy only answers a client that connects to it, on an address of the operator. It
   slows and misleads that client. It never damages the client.
 - The sharing commands write documents. AEGIS sends nothing to a different organization.
 - A response action changes only the environment of the operator, through the
   administrative interface of the product.
-- The operator owns the policy that controls each action.
+- The operator owns the signed Scope Manifest and the policy that control each action.
 
-Use AEGIS only in an environment that you own or have authorization to defend.
+Use AEGIS only in an environment that you own or have written authorization to assess and
+defend.
 
 ## Contributing
 
