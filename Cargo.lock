@@ -133,8 +133,11 @@ dependencies = [
  "aegis-contracts",
  "aegis-core",
  "aegis-ingest",
+ "aegis-memory",
  "aegis-policy",
+ "aegis-share",
  "aegis-testkit",
+ "aegis-worker",
  "anyhow",
  "chrono",
  "clap",
@@ -414,6 +417,22 @@ dependencies = [
  "futures",
  "serde_json",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "aegis-worker"
+version = "0.1.0"
+dependencies = [
+ "aegis-contracts",
+ "aegis-testkit",
+ "async-trait",
+ "chrono",
+ "futures",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
